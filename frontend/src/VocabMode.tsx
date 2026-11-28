@@ -4,24 +4,45 @@ import type { Flashcard } from "./api";
 
 const SEPARATORS = ["\t", "=", " — ", " – ", " - ", ":"];
 
-function parseLines(text: string): Flashcard[] {
-  return text
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((line) => {
-      for (const sep of SEPARATORS) {
-        const idx = line.indexOf(sep);
-        if (idx > 0) {
-          return {
-            french: line.slice(0, idx).trim(),
-            english: line.slice(idx + sep.length).trim(),
-            tags: [],
-          };
-        }
+function hasSeparator(segment: string): boolean {
+  return SEPARATORS.some((sep) => segment.indexOf(sep) > 0);
+}
+
+function splitEntries(text: string): string[] {
+  const entries: string[] = [];
+
+  for (const line of text.split("\n")) {
+    let current = "";
+    for (const segment of line.split(",")) {
+      if (current === "") {
+        current = segment;
+      } else if (hasSeparator(segment)) {
+        entries.push(current);
+        current = segment;
+      } else {
+        current += "," + segment;
       }
-      return { french: line, english: "", tags: [] };
-    });
+    }
+    if (current.trim()) entries.push(current);
+  }
+
+  return entries.map((e) => e.trim()).filter(Boolean);
+}
+
+function parseEntries(text: string): Flashcard[] {
+  return splitEntries(text).map((entry) => {
+    for (const sep of SEPARATORS) {
+      const idx = entry.indexOf(sep);
+      if (idx > 0) {
+        return {
+          french: entry.slice(0, idx).trim(),
+          english: entry.slice(idx + sep.length).trim(),
+          tags: [],
+        };
+      }
+    }
+    return { french: entry, english: "", tags: [] };
+  });
 }
 
 export function VocabMode() {
@@ -29,25 +50,27 @@ export function VocabMode() {
   const [cards, setCards] = useState<Flashcard[]>([]);
   const [deckName, setDeckName] = useState("French Dictionary");
 
-  const lineCount = raw.split("\n").filter((l) => l.trim()).length;
+  const entryCount = splitEntries(raw).length;
 
   return (
     <section>
       <p className="mode-intro">
-        One word per line — French and meaning separated by <code>=</code>, a tab, or{" "}
-        <code> - </code>. Optionally let AI add example sentences and gender.
+        One entry per line or separated by commas — French and meaning split by <code>=</code>, a
+        tab, or <code> - </code>. Optionally let AI add example sentences and gender.
       </p>
 
       <textarea
         className="vocab-input"
         value={raw}
         onChange={(e) => setRaw(e.target.value)}
-        placeholder={"bonjour = hello\nle chat = the cat\nmanger = to eat"}
+        placeholder={"bonjour = hello, bonsoir = good evening\nle chat = the cat\nmanger = to eat"}
       />
 
       <div className="controls">
-        <span className="muted">{lineCount} lines</span>
-        <button className="generate" onClick={() => setCards(parseLines(raw))} disabled={!raw.trim()}>
+        <span className="muted">
+          {entryCount} {entryCount === 1 ? "entry" : "entries"}
+        </span>
+        <button className="generate" onClick={() => setCards(parseEntries(raw))} disabled={!raw.trim()}>
           Build cards
         </button>
       </div>
