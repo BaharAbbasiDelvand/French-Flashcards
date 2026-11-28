@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "./auth-context";
+import { StudyMode } from "./StudyMode";
 import { exportDeck, enrichCards, type Flashcard } from "./api";
 
 interface Props {
@@ -13,6 +14,7 @@ export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
   const { getToken } = useAuth();
   const [bulk, setBulk] = useState(false);
   const [enhancing, setEnhancing] = useState(false);
+  const [studying, setStudying] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function update(i: number, patch: Partial<Flashcard>) {
@@ -47,6 +49,7 @@ export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
   }
 
   return (
+    <>
     <section className="results">
       <div className="toolbar">
         <input
@@ -61,6 +64,9 @@ export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
         </label>
         <button className="enhance" onClick={enhance} disabled={enhancing}>
           {enhancing ? "Enhancing…" : "✨ Enhance with AI"}
+        </button>
+        <button className="study-btn" onClick={() => setStudying(true)}>
+          ▶ Study
         </button>
         <button className="export" onClick={handleExport}>
           Export .apkg
@@ -96,5 +102,7 @@ export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
         ))}
       </div>
     </section>
+    {studying && <StudyMode cards={cards} onClose={() => setStudying(false)} />}
+    </>
   );
 }
