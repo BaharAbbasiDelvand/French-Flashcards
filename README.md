@@ -1,17 +1,17 @@
 # Cartes françaises — French Flashcards from Notes
 
 Turn your French notes (Markdown, PDFs, exported notes, or photos of handwriting) into
-Anki flashcards with Claude.
+Anki flashcards with AI.
 
 ## Stack
 
-- **Backend** — FastAPI (Python 3.12). Handles ingestion, calls the Claude API to extract
+- **Backend** — FastAPI (Python 3.12). Handles ingestion, calls the Gemini API to extract
   cards, and builds Anki `.apkg` decks with `genanki`.
 - **Frontend** — React + TypeScript (Vite). Upload notes, review and edit the generated
   cards, then export.
-- **AI** — Claude (`claude-opus-4-8` for quality, `claude-haiku-5-5` for cheap bulk runs),
-  using tool use to return structured cards. Handwriting photos are read directly by
-  Claude's vision, no separate OCR engine required.
+- **AI** — Google Gemini (`gemini-2.5-flash` for quality, `gemini-2.5-flash-lite` for fast
+  runs), using structured JSON output. Handwriting photos are read directly by Gemini's
+  vision, no separate OCR engine required. Free API key from Google AI Studio.
 
 ## Layout
 
@@ -25,7 +25,7 @@ french-flashcards/
 │   │   ├── routers/cards.py   /api/generate, /api/export
 │   │   └── services/
 │   │       ├── ingestion.py   text / PDF / image handling
-│   │       ├── ai.py          Claude card generation
+│   │       ├── ai.py          Gemini card generation
 │   │       └── anki_export.py genanki deck builder
 │   └── requirements.txt
 └── frontend/                  Vite + React + TS
@@ -39,7 +39,7 @@ french-flashcards/
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # then add your ANTHROPIC_API_KEY
+cp .env.example .env          # then add your GEMINI_API_KEY
 uvicorn app.main:app --reload
 ```
 

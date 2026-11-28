@@ -1,5 +1,4 @@
 import io
-import base64
 import fitz
 from PIL import Image
 
@@ -20,19 +19,11 @@ def extract_pdf(data: bytes) -> str:
     return "\n\n".join(chunks).strip()
 
 
-def image_to_block(data: bytes, media_type: str) -> dict:
+def image_to_jpeg(data: bytes) -> bytes:
     img = Image.open(io.BytesIO(data))
     buffer = io.BytesIO()
     img.convert("RGB").save(buffer, format="JPEG", quality=85)
-    encoded = base64.standard_b64encode(buffer.getvalue()).decode("utf-8")
-    return {
-        "type": "image",
-        "source": {
-            "type": "base64",
-            "media_type": "image/jpeg",
-            "data": encoded,
-        },
-    }
+    return buffer.getvalue()
 
 
 def classify(media_type: str) -> str:

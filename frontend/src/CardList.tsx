@@ -57,7 +57,7 @@ export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
         <span className="count">{cards.length} cards</span>
         <label className="bulk">
           <input type="checkbox" checked={bulk} onChange={(e) => setBulk(e.target.checked)} />
-          <span className="muted">Haiku</span>
+          <span className="muted">Fast</span>
         </label>
         <button className="enhance" onClick={enhance} disabled={enhancing}>
           {enhancing ? "Enhancing…" : "✨ Enhance with AI"}

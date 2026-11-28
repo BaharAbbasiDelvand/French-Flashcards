@@ -1,5 +1,6 @@
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
 from fastapi.responses import Response
+from fastapi.concurrency import run_in_threadpool
 
 from app.models import GenerateResponse, ExportRequest, EnrichRequest, Flashcard
 from app.services import ingestion, ai, anki_export
@@ -19,7 +20,7 @@ async def generate(
     bulk: bool = Form(False),
     user: dict = Depends(require_user),
 ):
-    blocks: list[dict] = []
+    contents: list = []
     preview_text: list[str] = []
 
     for upload in files:
@@ -29,22 +30,22 @@ async def generate(
         if kind == "text":
             text = ingestion.extract_text_file(data)
             preview_text.append(text)
-            blocks.append({"type": "text", "text": text})
+            contents.append(text)
         elif kind == "pdf":
             text = ingestion.extract_pdf(data)
             preview_text.append(text)
-            blocks.append({"type": "text", "text": text})
+            contents.append(text)
         elif kind == "image":
-            blocks.append(ingestion.image_to_block(data, upload.content_type))
+            contents.append(("image", ingestion.image_to_jpeg(data), "image/jpeg"))
             preview_text.append(f"[image: {upload.filename}]")
         else:
             raise HTTPException(400, f"Unsupported file type: {upload.content_type}")
 
-    if not blocks:
+    if not contents:
         raise HTTPException(400, "No readable content found in the uploads.")
 
-    blocks.append({"type": "text", "text": "Create flashcards from the notes above."})
-    cards = ai.generate_cards(blocks, bulk=bulk)
+    contents.append("Create flashcards from the notes above.")
+    cards = await run_in_threadpool(ai.generate_cards, contents, bulk)
     return GenerateResponse(source_text="\n\n".join(preview_text), cards=cards)
 
 
@@ -52,7 +53,7 @@ async def generate(
 async def enrich(req: EnrichRequest, user: dict = Depends(require_user)):
     if not req.cards:
         raise HTTPException(400, "No cards to enrich.")
-    return ai.enrich_cards(req.cards, bulk=req.bulk)
+    return await run_in_threadpool(ai.enrich_cards, req.cards, req.bulk)
 
 
 @router.post("/export")

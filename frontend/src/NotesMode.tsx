@@ -75,7 +75,7 @@ export function NotesMode() {
       <div className="controls">
         <label className="bulk">
           <input type="checkbox" checked={bulk} onChange={(e) => setBulk(e.target.checked)} />
-          Cheap bulk mode <span className="muted">(Haiku)</span>
+          Fast mode <span className="muted">(cheaper)</span>
         </label>
         <button className="generate" onClick={handleGenerate} disabled={!files.length || loading}>
           {loading ? "Thinking…" : "Generate cards"}

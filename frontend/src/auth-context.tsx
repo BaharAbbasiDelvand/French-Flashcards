@@ -30,7 +30,13 @@ export function Auth0Bridge({ children }: { children: ReactNode }) {
     user: user ?? null,
     login: () => loginWithRedirect(),
     logout: () => logout({ logoutParams: { returnTo: window.location.origin } }),
-    getToken: () => getAccessTokenSilently(),
+    getToken: async () => {
+      try {
+        return await getAccessTokenSilently();
+      } catch {
+        return undefined;
+      }
+    },
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
