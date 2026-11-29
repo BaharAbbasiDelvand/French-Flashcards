@@ -1,6 +1,6 @@
 import jwt
 from jwt import PyJWKClient
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 
 from app.config import settings
 
@@ -34,3 +34,10 @@ def require_user(request: Request) -> dict:
         )
     except Exception as exc:
         raise HTTPException(401, f"Invalid token: {exc}")
+
+
+def require_user_id(user: dict = Depends(require_user)) -> str:
+    sub = user.get("sub")
+    if not sub:
+        raise HTTPException(401, "Sign in required to use saved decks.")
+    return sub

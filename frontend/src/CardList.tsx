@@ -1,20 +1,27 @@
 import { useState } from "react";
 import { useAuth } from "./auth-context";
+import { useConfig } from "./config-context";
 import { StudyMode } from "./StudyMode";
-import { exportDeck, enrichCards, type Flashcard } from "./api";
+import { exportDeck, enrichCards, saveDeck, updateDeck, type Flashcard } from "./api";
 
 interface Props {
   cards: Flashcard[];
   onChange: (cards: Flashcard[]) => void;
   deckName: string;
   setDeckName: (name: string) => void;
+  deckId?: string;
+  onSaved?: (id: string) => void;
 }
 
-export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
-  const { getToken } = useAuth();
+export function CardList({ cards, onChange, deckName, setDeckName, deckId, onSaved }: Props) {
+  const { getToken, isAuthenticated } = useAuth();
+  const { storageEnabled, authEnabled } = useConfig();
   const [bulk, setBulk] = useState(false);
   const [enhancing, setEnhancing] = useState(false);
   const [studying, setStudying] = useState(false);
+  const [savedId, setSavedId] = useState<string | undefined>(deckId);
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function update(i: number, patch: Partial<Flashcard>) {
@@ -35,6 +42,27 @@ export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
       setError(e instanceof Error ? e.message : "Enrichment failed");
     } finally {
       setEnhancing(false);
+    }
+  }
+
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      if (savedId) {
+        await updateDeck(savedId, deckName, cards, token);
+      } else {
+        const deck = await saveDeck(deckName, cards, token);
+        setSavedId(deck.id);
+        onSaved?.(deck.id);
+      }
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 2000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -68,6 +96,11 @@ export function CardList({ cards, onChange, deckName, setDeckName }: Props) {
         <button className="study-btn" onClick={() => setStudying(true)}>
           ▶ Study
         </button>
+        {storageEnabled && authEnabled && isAuthenticated && (
+          <button className="save-btn" onClick={save} disabled={saving}>
+            {saving ? "Saving…" : justSaved ? "Saved ✓" : savedId ? "Update deck" : "💾 Save deck"}
+          </button>
+        )}
         <button className="export" onClick={handleExport}>
           Export .apkg
         </button>

@@ -26,3 +26,22 @@ class ExportRequest(BaseModel):
 class EnrichRequest(BaseModel):
     cards: list[Flashcard]
     bulk: bool = False
+
+
+class DeckSummary(BaseModel):
+    id: str
+    name: str
+    count: int
+    updated_at: str | None = None
+
+
+class Deck(BaseModel):
+    id: str
+    name: str
+    cards: list[Flashcard]
+    updated_at: str | None = None
+
+
+class DeckWrite(BaseModel):
+    name: str = "My deck"
+    cards: list[Flashcard]

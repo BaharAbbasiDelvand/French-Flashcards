@@ -14,6 +14,25 @@ export interface GenerateResponse {
   cards: Flashcard[];
 }
 
+export interface AppConfig {
+  authEnabled: boolean;
+  storageEnabled: boolean;
+}
+
+export interface DeckSummary {
+  id: string;
+  name: string;
+  count: number;
+  updated_at?: string | null;
+}
+
+export interface Deck {
+  id: string;
+  name: string;
+  cards: Flashcard[];
+  updated_at?: string | null;
+}
+
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 function authHeader(token?: string): Record<string, string> {
@@ -71,4 +90,60 @@ export async function exportDeck(
   a.download = `${deckName.replace(/\s+/g, "_")}.apkg`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export async function getConfig(): Promise<AppConfig> {
+  const res = await fetch(`${BASE}/api/config`);
+  if (!res.ok) throw new Error("Config failed");
+  const data = await res.json();
+  return { authEnabled: !!data.auth_enabled, storageEnabled: !!data.storage_enabled };
+}
+
+export async function listDecks(token?: string): Promise<DeckSummary[]> {
+  const res = await fetch(`${BASE}/api/decks`, { headers: authHeader(token) });
+  if (!res.ok) throw new Error((await res.text()) || "Could not load decks");
+  return res.json();
+}
+
+export async function getDeck(id: string, token?: string): Promise<Deck> {
+  const res = await fetch(`${BASE}/api/decks/${id}`, { headers: authHeader(token) });
+  if (!res.ok) throw new Error((await res.text()) || "Could not open deck");
+  return res.json();
+}
+
+export async function saveDeck(
+  name: string,
+  cards: Flashcard[],
+  token?: string
+): Promise<Deck> {
+  const res = await fetch(`${BASE}/api/decks`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader(token) },
+    body: JSON.stringify({ name, cards }),
+  });
+  if (!res.ok) throw new Error((await res.text()) || "Save failed");
+  return res.json();
+}
+
+export async function updateDeck(
+  id: string,
+  name: string,
+  cards: Flashcard[],
+  token?: string
+): Promise<Deck> {
+  const res = await fetch(`${BASE}/api/decks/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeader(token) },
+    body: JSON.stringify({ name, cards }),
+  });
+  if (!res.ok) throw new Error((await res.text()) || "Save failed");
+  return res.json();
+}
+
+export async function deleteDeck(id: string, token?: string): Promise<void> {
+  const res = await fetch(`${BASE}/api/decks/${id}`, {
+    method: "DELETE",
+    headers: authHeader(token),
+  });
+  if (!res.ok) throw new Error((await res.text()) || "Delete failed");
 }

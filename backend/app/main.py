@@ -2,7 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.routers import cards
+from app.routers import cards, decks
+from app.services import storage
 
 app = FastAPI(title="French Flashcards")
 
@@ -14,8 +15,17 @@ app.add_middleware(
 )
 
 app.include_router(cards.router)
+app.include_router(decks.router)
 
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/config")
+def config():
+    return {
+        "auth_enabled": bool(settings.auth0_domain and settings.auth0_audience),
+        "storage_enabled": storage.enabled(),
+    }

@@ -1,18 +1,21 @@
 import { useState } from "react";
 import { useAuth } from "./auth-context";
+import { useConfig } from "./config-context";
 import { Hub, type HubItem } from "./Hub";
 import { VocabMode } from "./VocabMode";
 import { NotesMode } from "./NotesMode";
+import { DecksMode } from "./DecksMode";
 import { SignIn, Loading } from "./Auth";
 import "./App.css";
 
-type View = "home" | "create" | "notes" | "dictionary";
+type View = "home" | "create" | "notes" | "dictionary" | "decks";
 
 const PARENT: Record<View, View | null> = {
   home: null,
   create: "home",
   notes: "create",
   dictionary: "create",
+  decks: "home",
 };
 
 const SUBTITLES: Record<View, string> = {
@@ -20,17 +23,8 @@ const SUBTITLES: Record<View, string> = {
   create: "Choose how to build your flashcards.",
   notes: "Drop your notes, let AI build French flashcards, export to Anki.",
   dictionary: "Type words and their meanings, build a deck, export to Anki.",
+  decks: "Your saved decks, ready to study, edit, or export.",
 };
-
-const HOME_ITEMS: HubItem[] = [
-  {
-    id: "create",
-    title: "Create flashcards",
-    subtitle: "Build decks from notes, word lists, and more",
-    icon: "✎",
-  },
-  { id: "soon", title: "Plus à venir", subtitle: "More tools coming soon", icon: "+" },
-];
 
 const CREATE_ITEMS: HubItem[] = [
   {
@@ -50,11 +44,32 @@ const CREATE_ITEMS: HubItem[] = [
 
 export default function App() {
   const { enabled, isLoading, isAuthenticated, user, login, logout } = useAuth();
+  const { storageEnabled, authEnabled } = useConfig();
   const [view, setView] = useState<View>("home");
   const parent = PARENT[view];
 
   if (enabled && isLoading) return <Loading />;
   if (enabled && !isAuthenticated) return <SignIn onLogin={login} />;
+
+  const homeItems: HubItem[] = [
+    {
+      id: "create",
+      title: "Create flashcards",
+      subtitle: "Build decks from notes, word lists, and more",
+      icon: "✎",
+    },
+    ...(storageEnabled && authEnabled && isAuthenticated
+      ? [
+          {
+            id: "decks",
+            title: "Mes paquets",
+            subtitle: "Open, study, or edit your saved decks",
+            icon: "❏",
+          } as HubItem,
+        ]
+      : []),
+    { id: "soon", title: "Plus à venir", subtitle: "More tools coming soon", icon: "+" },
+  ];
 
   return (
     <div className="page">
@@ -82,10 +97,11 @@ export default function App() {
         </button>
       )}
 
-      {view === "home" && <Hub items={HOME_ITEMS} onSelect={(id) => setView(id as View)} />}
+      {view === "home" && <Hub items={homeItems} onSelect={(id) => setView(id as View)} />}
       {view === "create" && <Hub items={CREATE_ITEMS} onSelect={(id) => setView(id as View)} />}
       {view === "notes" && <NotesMode />}
       {view === "dictionary" && <VocabMode />}
+      {view === "decks" && <DecksMode />}
     </div>
   );
 }
