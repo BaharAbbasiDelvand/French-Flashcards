@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAuth } from "./auth-context";
 import { useConfig } from "./config-context";
 import { StudyMode } from "./StudyMode";
+import { QuizMode } from "./QuizMode";
 import { exportDeck, enrichCards, saveDeck, updateDeck, type Flashcard } from "./api";
 
 interface Props {
@@ -19,6 +20,7 @@ export function CardList({ cards, onChange, deckName, setDeckName, deckId, onSav
   const [bulk, setBulk] = useState(false);
   const [enhancing, setEnhancing] = useState(false);
   const [studying, setStudying] = useState(false);
+  const [quizzing, setQuizzing] = useState(false);
   const [savedId, setSavedId] = useState<string | undefined>(deckId);
   const [saving, setSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
@@ -96,6 +98,9 @@ export function CardList({ cards, onChange, deckName, setDeckName, deckId, onSav
         <button className="study-btn" onClick={() => setStudying(true)}>
           ▶ Study
         </button>
+        <button className="quiz-btn" onClick={() => setQuizzing(true)}>
+          ❓ Quiz
+        </button>
         {storageEnabled && authEnabled && isAuthenticated && (
           <button className="save-btn" onClick={save} disabled={saving}>
             {saving ? "Saving…" : justSaved ? "Saved ✓" : savedId ? "Update deck" : "💾 Save deck"}
@@ -136,6 +141,7 @@ export function CardList({ cards, onChange, deckName, setDeckName, deckId, onSav
       </div>
     </section>
     {studying && <StudyMode cards={cards} onClose={() => setStudying(false)} />}
+    {quizzing && <QuizMode cards={cards} onClose={() => setQuizzing(false)} />}
     </>
   );
 }
