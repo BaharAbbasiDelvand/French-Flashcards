@@ -10,8 +10,10 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173"
     auth0_domain: str = ""
     auth0_audience: str = ""
+    auth0_client_id: str = ""
     supabase_url: str = ""
     supabase_service_key: str = ""
 
 
 settings = Settings()
+

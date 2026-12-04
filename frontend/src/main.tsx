@@ -8,7 +8,6 @@ import { ConfigProvider } from "./config-context.tsx";
 
 const domain = import.meta.env.VITE_AUTH0_DOMAIN;
 const clientId = import.meta.env.VITE_AUTH0_CLIENT_ID;
-const audience = import.meta.env.VITE_AUTH0_AUDIENCE;
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
@@ -19,8 +18,10 @@ createRoot(document.getElementById("root")!).render(
           clientId={clientId}
           authorizationParams={{
             redirect_uri: `${window.location.origin}/callback`,
-            ...(audience ? { audience } : {}),
           }}
+          cacheLocation="localstorage"
+          useRefreshTokens={true}
+          useRefreshTokensFallback={false}
           onRedirectCallback={() => window.history.replaceState({}, document.title, "/")}
         >
           <Auth0Bridge>

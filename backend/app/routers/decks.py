@@ -34,6 +34,14 @@ async def create_deck(req: DeckWrite, uid: str = Depends(require_user_id)):
     return await run_in_threadpool(storage.create_deck, uid, req.name, req.cards)
 
 
+@router.post("/append", response_model=Deck)
+async def append(req: DeckWrite, uid: str = Depends(require_user_id)):
+    _guard()
+    if not req.cards:
+        raise HTTPException(400, "No cards to save.")
+    return await run_in_threadpool(storage.append_cards, uid, req.name, req.cards)
+
+
 @router.put("/{deck_id}", response_model=Deck)
 async def update_deck(deck_id: str, req: DeckWrite, uid: str = Depends(require_user_id)):
     _guard()

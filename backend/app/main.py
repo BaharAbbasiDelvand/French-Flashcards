@@ -26,6 +26,6 @@ def health():
 @app.get("/api/config")
 def config():
     return {
-        "auth_enabled": bool(settings.auth0_domain and settings.auth0_audience),
+        "auth_enabled": bool(settings.auth0_domain and settings.auth0_client_id),
         "storage_enabled": storage.enabled(),
     }

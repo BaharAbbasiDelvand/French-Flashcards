@@ -49,6 +49,45 @@ def list_decks(user_id: str) -> list[dict]:
     return summaries
 
 
+def _card_key(card: dict) -> tuple[str, str]:
+    return ((card.get("french") or "").strip().lower(), (card.get("english") or "").strip().lower())
+
+
+def get_deck_by_name(user_id: str, name: str) -> dict | None:
+    res = (
+        _db()
+        .table("decks")
+        .select("id,name,cards,updated_at")
+        .eq("user_id", user_id)
+        .eq("name", name)
+        .limit(1)
+        .execute()
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def append_cards(user_id: str, name: str, cards: list[Flashcard]) -> dict:
+    existing = get_deck_by_name(user_id, name)
+    if not existing:
+        return create_deck(user_id, name, cards)
+
+    current = existing.get("cards") or []
+    seen = {_card_key(c) for c in current}
+    additions = [c for c in _cards_payload(cards) if _card_key(c) not in seen]
+    merged = current + additions
+
+    res = (
+        _db()
+        .table("decks")
+        .update({"cards": merged, "updated_at": _now()})
+        .eq("user_id", user_id)
+        .eq("id", existing["id"])
+        .execute()
+    )
+    return res.data[0]
+
+
 def get_deck(user_id: str, deck_id: str) -> dict | None:
     res = (
         _db()

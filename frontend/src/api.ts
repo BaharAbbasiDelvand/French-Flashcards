@@ -140,6 +140,20 @@ export async function updateDeck(
   return res.json();
 }
 
+export async function appendToDeck(
+  name: string,
+  cards: Flashcard[],
+  token?: string
+): Promise<Deck> {
+  const res = await fetch(`${BASE}/api/decks/append`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader(token) },
+    body: JSON.stringify({ name, cards }),
+  });
+  if (!res.ok) throw new Error((await res.text()) || "Save failed");
+  return res.json();
+}
+
 export async function deleteDeck(id: string, token?: string): Promise<void> {
   const res = await fetch(`${BASE}/api/decks/${id}`, {
     method: "DELETE",

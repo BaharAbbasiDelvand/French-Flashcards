@@ -15,7 +15,7 @@ def _client() -> PyJWKClient:
 
 
 def require_user(request: Request) -> dict:
-    if not settings.auth0_domain or not settings.auth0_audience:
+    if not settings.auth0_domain or not settings.auth0_client_id:
         return {"sub": None}
 
     header = request.headers.get("authorization", "")
@@ -29,7 +29,7 @@ def require_user(request: Request) -> dict:
             token,
             signing_key,
             algorithms=["RS256"],
-            audience=settings.auth0_audience,
+            audience=settings.auth0_client_id,
             issuer=f"https://{settings.auth0_domain}/",
         )
     except Exception as exc:
