@@ -69,23 +69,55 @@ def get_deck_by_name(user_id: str, name: str) -> dict | None:
 
 def append_cards(user_id: str, name: str, cards: list[Flashcard]) -> dict:
     existing = get_deck_by_name(user_id, name)
-    if not existing:
-        return create_deck(user_id, name, cards)
-
-    current = existing.get("cards") or []
+    current = (existing.get("cards") if existing else []) or []
     seen = {_card_key(c) for c in current}
-    additions = [c for c in _cards_payload(cards) if _card_key(c) not in seen]
-    merged = current + additions
 
-    res = (
-        _db()
-        .table("decks")
-        .update({"cards": merged, "updated_at": _now()})
-        .eq("user_id", user_id)
-        .eq("id", existing["id"])
-        .execute()
-    )
-    return res.data[0]
+    additions: list[dict] = []
+    duplicates: list[dict] = []
+    for c in _cards_payload(cards):
+        key = _card_key(c)
+        if key in seen:
+            duplicates.append({"french": c.get("french") or "", "english": c.get("english") or ""})
+            continue
+        seen.add(key)
+        additions.append(c)
+
+    if existing:
+        if additions:
+            merged = current + additions
+            res = (
+                _db()
+                .table("decks")
+                .update({"cards": merged, "updated_at": _now()})
+                .eq("user_id", user_id)
+                .eq("id", existing["id"])
+                .execute()
+            )
+            deck = res.data[0]
+        else:
+            deck = existing
+    else:
+        res = (
+            _db()
+            .table("decks")
+            .insert(
+                {
+                    "user_id": user_id,
+                    "name": name,
+                    "cards": additions,
+                    "updated_at": _now(),
+                }
+            )
+            .execute()
+        )
+        deck = res.data[0]
+
+    return {
+        "deck": deck,
+        "added": len(additions),
+        "skipped": len(duplicates),
+        "duplicates": duplicates,
+    }
 
 
 def get_deck(user_id: str, deck_id: str) -> dict | None:

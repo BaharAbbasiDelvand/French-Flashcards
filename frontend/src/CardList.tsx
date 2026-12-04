@@ -26,6 +26,7 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
   const [savingRow, setSavingRow] = useState<number | null>(null);
   const [savedRows, setSavedRows] = useState<Set<number>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const canSave = storageEnabled && authEnabled && isAuthenticated;
 
@@ -53,13 +54,19 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
   async function saveAll() {
     setSaving(true);
     setError(null);
+    setNotice(null);
     try {
       const token = await getToken();
-      const deck = await appendToDeck(deckName, cards, token);
-      onSaved?.(deck.id);
+      const result = await appendToDeck(deckName, cards, token);
+      onSaved?.(result.deck.id);
       setSavedRows(new Set(cards.map((_, i) => i)));
       setJustSaved(true);
       setTimeout(() => setJustSaved(false), 2000);
+      if (result.skipped > 0) {
+        setNotice(
+          `${result.skipped} duplicate ${result.skipped === 1 ? "card was" : "cards were"} already in "${deckName}" and ${result.skipped === 1 ? "wasn't" : "weren't"} added again.`
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
     } finally {
@@ -70,11 +77,17 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
   async function saveOne(i: number) {
     setSavingRow(i);
     setError(null);
+    setNotice(null);
     try {
       const token = await getToken();
-      const deck = await appendToDeck(deckName, [cards[i]], token);
-      onSaved?.(deck.id);
-      setSavedRows((prev) => new Set(prev).add(i));
+      const card = cards[i];
+      const result = await appendToDeck(deckName, [card], token);
+      onSaved?.(result.deck.id);
+      if (result.skipped > 0) {
+        setNotice(`"${card.french} → ${card.english}" is already in "${deckName}" — not saved again.`);
+      } else {
+        setSavedRows((prev) => new Set(prev).add(i));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
     } finally {
@@ -126,6 +139,7 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
         </div>
 
         {error && <p className="error">{error}</p>}
+        {notice && <p className="notice">⚠ {notice}</p>}
 
         <div className="card-list">
           {cards.map((card, i) => (

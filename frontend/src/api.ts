@@ -33,6 +33,13 @@ export interface Deck {
   updated_at?: string | null;
 }
 
+export interface AppendResult {
+  deck: Deck;
+  added: number;
+  skipped: number;
+  duplicates: { french: string; english: string }[];
+}
+
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
 
 function authHeader(token?: string): Record<string, string> {
@@ -144,7 +151,7 @@ export async function appendToDeck(
   name: string,
   cards: Flashcard[],
   token?: string
-): Promise<Deck> {
+): Promise<AppendResult> {
   const res = await fetch(`${BASE}/api/decks/append`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeader(token) },

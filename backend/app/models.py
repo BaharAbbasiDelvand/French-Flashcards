@@ -45,3 +45,15 @@ class Deck(BaseModel):
 class DeckWrite(BaseModel):
     name: str = "My deck"
     cards: list[Flashcard]
+
+
+class DuplicateInfo(BaseModel):
+    french: str
+    english: str
+
+
+class AppendResult(BaseModel):
+    deck: Deck
+    added: int
+    skipped: int
+    duplicates: list[DuplicateInfo]
