@@ -1,36 +1,26 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "./auth-context";
 import { CardList } from "./CardList";
-import {
-  listDecks,
-  getDeck,
-  deleteDeck,
-  type DeckSummary,
-  type Flashcard,
-} from "./api";
-
-interface OpenState {
-  id: string;
-  name: string;
-  cards: Flashcard[];
-}
+import { listDecks, getDeck, type Flashcard } from "./api";
 
 export function DecksMode({ onExit }: { onExit: () => void }) {
   const { getToken } = useAuth();
-  const [decks, setDecks] = useState<DeckSummary[]>([]);
+  const [cards, setCards] = useState<Flashcard[]>([]);
+  const [deckName, setDeckName] = useState("Mes cartes");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<OpenState | null>(null);
-  const [deckName, setDeckName] = useState("");
 
   async function refresh() {
     setLoading(true);
     setError(null);
     try {
       const token = await getToken();
-      setDecks(await listDecks(token));
+      const summaries = await listDecks(token);
+      const decks = await Promise.all(summaries.map((s) => getDeck(s.id, token)));
+      setCards(decks.flatMap((d) => d.cards));
+      if (decks.length === 1) setDeckName(decks[0].name);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load decks");
+      setError(e instanceof Error ? e.message : "Could not load cards");
     } finally {
       setLoading(false);
     }
@@ -40,46 +30,6 @@ export function DecksMode({ onExit }: { onExit: () => void }) {
     refresh();
   }, []);
 
-  async function openDeck(id: string) {
-    setError(null);
-    try {
-      const token = await getToken();
-      const deck = await getDeck(id, token);
-      setOpen({ id: deck.id, name: deck.name, cards: deck.cards });
-      setDeckName(deck.name);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not open deck");
-    }
-  }
-
-  async function removeDeck(id: string) {
-    setError(null);
-    try {
-      const token = await getToken();
-      await deleteDeck(id, token);
-      setDecks((list) => list.filter((d) => d.id !== id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete deck");
-    }
-  }
-
-  if (open) {
-    return (
-      <section>
-        <button className="back" onClick={() => { setOpen(null); refresh(); }}>
-          ← Mes paquets
-        </button>
-        <CardList
-          cards={open.cards}
-          onChange={(cards) => setOpen({ ...open, cards })}
-          deckName={deckName}
-          setDeckName={setDeckName}
-          deckId={open.id}
-        />
-      </section>
-    );
-  }
-
   return (
     <section>
       <button className="back" onClick={onExit}>
@@ -88,25 +38,18 @@ export function DecksMode({ onExit }: { onExit: () => void }) {
       {error && <p className="error">{error}</p>}
       {loading ? (
         <p className="muted">Loading…</p>
-      ) : decks.length === 0 ? (
+      ) : cards.length === 0 ? (
         <p className="mode-intro">
-          No saved decks yet. Build a deck from your notes or the dictionary, then hit
-          <strong> Save deck</strong> to keep it here.
+          No saved cards yet. Build a deck from your notes or the dictionary, then hit
+          <strong> Save</strong> to keep your cards here.
         </p>
       ) : (
-        <div className="deck-grid">
-          {decks.map((d) => (
-            <div className="deck-row" key={d.id}>
-              <button className="deck-open" onClick={() => openDeck(d.id)}>
-                <span className="deck-row-name">{d.name}</span>
-                <span className="deck-row-count">{d.count} cards</span>
-              </button>
-              <button className="deck-del" title="Delete deck" onClick={() => removeDeck(d.id)}>
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
+        <CardList
+          cards={cards}
+          onChange={setCards}
+          deckName={deckName}
+          setDeckName={setDeckName}
+        />
       )}
     </section>
   );
