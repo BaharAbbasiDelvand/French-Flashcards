@@ -91,7 +91,7 @@ export default function App() {
         <p>{SUBTITLES[view]}</p>
       </header>
 
-      {parent && (
+      {parent && view !== "decks" && (
         <button className="back" onClick={() => setView(parent)}>
           ← Back
         </button>
@@ -101,7 +101,7 @@ export default function App() {
       {view === "create" && <Hub items={CREATE_ITEMS} onSelect={(id) => setView(id as View)} />}
       {view === "notes" && <NotesMode />}
       {view === "dictionary" && <VocabMode />}
-      {view === "decks" && <DecksMode />}
+      {view === "decks" && <DecksMode onExit={() => setView("home")} />}
     </div>
   );
 }

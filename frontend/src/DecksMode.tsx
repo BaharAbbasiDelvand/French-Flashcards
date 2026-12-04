@@ -15,7 +15,7 @@ interface OpenState {
   cards: Flashcard[];
 }
 
-export function DecksMode() {
+export function DecksMode({ onExit }: { onExit: () => void }) {
   const { getToken } = useAuth();
   const [decks, setDecks] = useState<DeckSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,6 +82,9 @@ export function DecksMode() {
 
   return (
     <section>
+      <button className="back" onClick={onExit}>
+        ← Back
+      </button>
       {error && <p className="error">{error}</p>}
       {loading ? (
         <p className="muted">Loading…</p>
