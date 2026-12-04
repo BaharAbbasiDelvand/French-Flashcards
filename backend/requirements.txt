@@ -5,6 +5,7 @@ pydantic==2.10.3
 pydantic-settings==2.7.0
 google-genai==3.6.1
 pyjwt[crypto]==2.15.1
+certifi==2026.11.20
 supabase==2.34.1
 genanki==0.13.1
 pymupdf==1.25.1
