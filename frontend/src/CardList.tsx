@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "./auth-context";
 import { useConfig } from "./config-context";
 import { StudyMode } from "./StudyMode";
@@ -46,6 +46,7 @@ export function CardList({
   const [savedRows, setSavedRows] = useState<Set<number>>(new Set());
   const [dupRows, setDupRows] = useState<Set<number>>(new Set());
   const [removingRow, setRemovingRow] = useState<number | null>(null);
+  const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -64,6 +65,27 @@ export function CardList({
       next.delete(i);
       return next;
     });
+  }
+
+  useEffect(() => {
+    if (confirmIndex === null) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setConfirmIndex(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirmIndex]);
+
+  function askRemove(i: number) {
+    if (onRemove) setConfirmIndex(i);
+    else remove(i);
+  }
+
+  function confirmRemove() {
+    if (confirmIndex === null) return;
+    const i = confirmIndex;
+    setConfirmIndex(null);
+    remove(i);
   }
 
   async function remove(i: number) {
@@ -244,7 +266,7 @@ export function CardList({
               <button
                 className="remove"
                 title={onRemove ? "Delete from your saved cards" : "Remove"}
-                onClick={() => remove(i)}
+                onClick={() => askRemove(i)}
                 disabled={removingRow === i}
               >
                 {removingRow === i ? "…" : "×"}
@@ -253,6 +275,35 @@ export function CardList({
           ))}
         </div>
       </section>
+      {confirmIndex !== null && cards[confirmIndex] && (
+        <div className="confirm-backdrop" onClick={() => setConfirmIndex(null)}>
+          <div
+            className="confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirm-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="confirm-title">Delete this card?</h3>
+            <div className="confirm-card">
+              <span className="confirm-fr">{cards[confirmIndex].french}</span>
+              <span className="arrow">→</span>
+              <span className="confirm-en">{cards[confirmIndex].english}</span>
+            </div>
+            <p>
+              This permanently removes it from your saved cards. You can't undo this.
+            </p>
+            <div className="confirm-actions">
+              <button className="confirm-cancel" onClick={() => setConfirmIndex(null)} autoFocus>
+                Cancel
+              </button>
+              <button className="confirm-delete" onClick={confirmRemove}>
+                Delete card
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {studying && <StudyMode cards={cards} onClose={() => setStudying(false)} />}
       {quizzing && <QuizMode cards={cards} onClose={() => setQuizzing(false)} />}
     </>
