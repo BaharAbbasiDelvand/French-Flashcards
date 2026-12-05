@@ -47,6 +47,20 @@ class DeckWrite(BaseModel):
     cards: list[Flashcard]
 
 
+class QuizItem(BaseModel):
+    prompt: str
+    answer: str
+    ask_french: bool
+
+
+class QuizChoicesRequest(BaseModel):
+    items: list[QuizItem]
+
+
+class QuizChoices(BaseModel):
+    distractors: list[str]
+
+
 class DuplicateInfo(BaseModel):
     french: str
     english: str

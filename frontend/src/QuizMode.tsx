@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import type { Flashcard } from "./api";
+import { useAuth } from "./auth-context";
+import { quizChoices, type Flashcard } from "./api";
 
 interface Question {
   prompt: string;
   answer: string;
   options: string[];
+  fallback: string[];
   askFrench: boolean;
 }
 
@@ -30,17 +32,64 @@ function buildQuiz(cards: Flashcard[]): Question[] {
     const pool = usable
       .map((c) => (askFrench ? c.english : c.french))
       .filter((v) => v.trim() && v !== answer);
-    const distractors = shuffle([...new Set(pool)]).slice(0, 3);
-    return { prompt, answer, options: shuffle([answer, ...distractors]), askFrench };
+    const fallback = shuffle([...new Set(pool)]).slice(0, 3);
+    return { prompt, answer, options: [], fallback, askFrench };
   });
 }
 
+function withOptions(q: Question, ai: string[] | undefined): Question {
+  const seen = new Set([q.answer.trim().toLowerCase()]);
+  const picks: string[] = [];
+  for (const option of [...(ai ?? []), ...q.fallback]) {
+    const key = option.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    picks.push(option.trim());
+    if (picks.length === 3) break;
+  }
+  return { ...q, options: shuffle([q.answer, ...picks]) };
+}
+
 export function QuizMode({ cards, onClose }: { cards: Flashcard[]; onClose: () => void }) {
+  const { getToken } = useAuth();
+  const [round, setRound] = useState(0);
   const [questions, setQuestions] = useState<Question[]>(() => buildQuiz(cards));
+  const [loading, setLoading] = useState(true);
+  const [aiFailed, setAiFailed] = useState(false);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const base = questions;
+    if (base.length === 0) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setAiFailed(false);
+    (async () => {
+      let ai: string[][] | null = null;
+      try {
+        const token = await getToken();
+        ai = await quizChoices(
+          base.map((q) => ({ prompt: q.prompt, answer: q.answer, ask_french: q.askFrench })),
+          token
+        );
+      } catch {
+        ai = null;
+      }
+      if (cancelled) return;
+      setAiFailed(ai === null);
+      setQuestions(base.map((q, i) => withOptions(q, ai?.[i])));
+      setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [round]);
 
   function choose(option: string) {
     if (selected !== null || finished) return;
@@ -59,6 +108,7 @@ export function QuizMode({ cards, onClose }: { cards: Flashcard[]; onClose: () =
 
   function restart() {
     setQuestions(buildQuiz(cards));
+    setRound((r) => r + 1);
     setIndex(0);
     setSelected(null);
     setScore(0);
@@ -71,7 +121,7 @@ export function QuizMode({ cards, onClose }: { cards: Flashcard[]; onClose: () =
         onClose();
         return;
       }
-      if (finished) return;
+      if (finished || loading) return;
       const q = questions[index];
       if (!q) return;
       if (selected === null && /^[1-4]$/.test(e.key)) {
@@ -96,9 +146,22 @@ export function QuizMode({ cards, onClose }: { cards: Flashcard[]; onClose: () =
           </button>
         </div>
         <div className="quiz-empty">
-          Add at least a couple of cards with both the French and the meaning filled in, then try the
-          quiz.
+          Add at least one card with both the French and the meaning filled in, then try the quiz.
         </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="quiz">
+        <div className="quiz-bar">
+          <span className="quiz-count">Quiz</span>
+          <button className="study-close" onClick={onClose} title="Close">
+            ×
+          </button>
+        </div>
+        <div className="quiz-empty">✨ Writing answer choices…</div>
       </div>
     );
   }
@@ -175,7 +238,10 @@ export function QuizMode({ cards, onClose }: { cards: Flashcard[]; onClose: () =
       </div>
 
       <div className="quiz-nav">
-        <span className="study-tip">Pick an answer · 1–4 keys · Enter for next</span>
+        <span className="study-tip">
+          {aiFailed ? "AI choices unavailable — using your deck · " : ""}Pick an answer · 1–4 keys ·
+          Enter for next
+        </span>
         <button className="quiz-next" onClick={next} disabled={selected === null}>
           {index + 1 >= questions.length ? "See results" : "Next ›"}
         </button>

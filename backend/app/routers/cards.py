@@ -2,7 +2,14 @@ from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
 from fastapi.responses import Response
 from fastapi.concurrency import run_in_threadpool
 
-from app.models import GenerateResponse, ExportRequest, EnrichRequest, Flashcard
+from app.models import (
+    GenerateResponse,
+    ExportRequest,
+    EnrichRequest,
+    Flashcard,
+    QuizChoices,
+    QuizChoicesRequest,
+)
 from app.services import ingestion, ai, anki_export
 from app.auth import require_user
 
@@ -54,6 +61,17 @@ async def enrich(req: EnrichRequest, user: dict = Depends(require_user)):
     if not req.cards:
         raise HTTPException(400, "No cards to enrich.")
     return await run_in_threadpool(ai.enrich_cards, req.cards, req.bulk)
+
+
+@router.post("/quiz-choices", response_model=list[QuizChoices])
+async def quiz_choices(req: QuizChoicesRequest, user: dict = Depends(require_user)):
+    if not req.items:
+        raise HTTPException(400, "No quiz questions.")
+    if len(req.items) > 50:
+        raise HTTPException(400, "Too many quiz questions.")
+    items = [(i.prompt, i.answer, i.ask_french) for i in req.items]
+    results = await run_in_threadpool(ai.quiz_choices, items)
+    return [QuizChoices(distractors=d) for d in results]
 
 
 @router.post("/export")

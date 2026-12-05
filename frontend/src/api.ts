@@ -79,6 +79,23 @@ export async function enrichCards(
   return res.json();
 }
 
+export interface QuizItem {
+  prompt: string;
+  answer: string;
+  ask_french: boolean;
+}
+
+export async function quizChoices(items: QuizItem[], token?: string): Promise<string[][]> {
+  const res = await fetch(`${BASE}/api/quiz-choices`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader(token) },
+    body: JSON.stringify({ items }),
+  });
+  if (!res.ok) throw new Error((await res.text()) || "Quiz choices failed");
+  const data: { distractors: string[] }[] = await res.json();
+  return data.map((d) => d.distractors);
+}
+
 export async function exportDeck(
   deckName: string,
   cards: Flashcard[],

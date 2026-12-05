@@ -77,6 +77,57 @@ def generate_cards(contents: list, bulk: bool = False) -> list[Flashcard]:
     return _run(_model(bulk), contents)
 
 
+QUIZ_PROMPT = (
+    "You write multiple-choice quiz options for a learner of French. For each numbered "
+    "question you get a prompt word and its correct answer. Write exactly 3 wrong answers "
+    "in the same language as the correct answer. Make them tempting: the same part of "
+    "speech and the same form as the correct answer (keep articles, gender, number, tense "
+    "and capitalisation consistent with it), similar in length, and drawn from the same "
+    "topic, look-alike words, false friends or common learner confusions. Every wrong "
+    "answer must be clearly incorrect: never a synonym, alternative translation or "
+    "spelling variant of the correct answer, and never a repeat of another option."
+)
+
+
+class _GemChoices(BaseModel):
+    distractors: list[str]
+
+
+def _clean(options: list[str], answer: str) -> list[str]:
+    seen = {answer.strip().casefold()}
+    out: list[str] = []
+    for option in options:
+        text = option.strip()
+        key = text.casefold()
+        if text and key not in seen:
+            seen.add(key)
+            out.append(text)
+    return out[:3]
+
+
+def quiz_choices(items: list[tuple[str, str, bool]]) -> list[list[str]]:
+    lines = []
+    for n, (prompt, answer, ask_french) in enumerate(items, 1):
+        direction = "French → English" if ask_french else "English → French"
+        lines.append(f'{n}. ({direction}) prompt: "{prompt}" — correct answer: "{answer}"')
+    response = client.models.generate_content(
+        model=settings.model_bulk,
+        contents=[
+            "Return one entry per question, in the same order.\n\n" + "\n".join(lines)
+        ],
+        config=types.GenerateContentConfig(
+            system_instruction=QUIZ_PROMPT,
+            response_mime_type="application/json",
+            response_schema=list[_GemChoices],
+        ),
+    )
+    parsed = response.parsed or []
+    return [
+        _clean(parsed[i].distractors, answer) if i < len(parsed) else []
+        for i, (_, answer, _) in enumerate(items)
+    ]
+
+
 def enrich_cards(cards: list[Flashcard], bulk: bool = False) -> list[Flashcard]:
     pairs = "\n".join(f"- {c.french} = {c.english}" for c in cards)
     prompt = (
