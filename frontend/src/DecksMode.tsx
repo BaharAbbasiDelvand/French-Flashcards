@@ -1,29 +1,34 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "./auth-context";
 import { CardList } from "./CardList";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { listDecks, getDeck, updateDeck, type Deck, type Flashcard } from "./api";
 
-const SAVE_DELAY_MS = 800;
+interface Snapshot {
+  cards: Flashcard[];
+  origins: string[];
+  deckName: string;
+}
+
+const EMPTY: Snapshot = { cards: [], origins: [], deckName: "Mes cartes" };
+
+function cardKey(c: Flashcard): string {
+  return `${c.french.trim()}\u0000${c.english.trim()}`;
+}
 
 export function DecksMode({ onExit }: { onExit: () => void }) {
   const { getToken } = useAuth();
   const [decks, setDecks] = useState<Deck[]>([]);
-  const [cards, setCards] = useState<Flashcard[]>([]);
-  const [origins, setOrigins] = useState<string[]>([]);
-  const [deckName, setDeckName] = useState("Mes cartes");
+  const [saved, setSaved] = useState<Snapshot>(EMPTY);
+  const [draft, setDraft] = useState<Snapshot>(EMPTY);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState("All changes saved");
+  const [pendingDiscard, setPendingDiscard] = useState<"cancel" | "exit" | null>(null);
 
-  const latest = useRef({ decks, cards, origins, deckName });
-  latest.current = { decks, cards, origins, deckName };
-  const dirty = useRef<Set<string>>(new Set());
-  const timer = useRef<number | null>(null);
-
-  function nameFor(deck: Deck): string {
-    const { decks, deckName } = latest.current;
-    return decks.length === 1 && deckName.trim() ? deckName.trim() : deck.name;
-  }
+  const view = editing ? draft : saved;
+  const dirty = editing && JSON.stringify(draft) !== JSON.stringify(saved);
 
   async function refresh() {
     setLoading(true);
@@ -32,10 +37,14 @@ export function DecksMode({ onExit }: { onExit: () => void }) {
       const token = await getToken();
       const summaries = await listDecks(token);
       const full = await Promise.all(summaries.map((s) => getDeck(s.id, token)));
+      const snap: Snapshot = {
+        cards: full.flatMap((d) => d.cards),
+        origins: full.flatMap((d) => d.cards.map(() => d.id)),
+        deckName: full.length === 1 ? full[0].name : "Mes cartes",
+      };
       setDecks(full);
-      setCards(full.flatMap((d) => d.cards));
-      setOrigins(full.flatMap((d) => d.cards.map(() => d.id)));
-      if (full.length === 1) setDeckName(full[0].name);
+      setSaved(snap);
+      setDraft(snap);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load cards");
     } finally {
@@ -43,98 +52,172 @@ export function DecksMode({ onExit }: { onExit: () => void }) {
     }
   }
 
-  async function flush() {
-    timer.current = null;
-    const ids = [...dirty.current];
-    dirty.current = new Set();
-    if (ids.length === 0) return;
-    const { decks, cards, origins } = latest.current;
-    setStatus("Saving…");
-    try {
-      const token = await getToken();
-      await Promise.all(
-        ids.map((id) => {
-          const deck = decks.find((d) => d.id === id);
-          if (!deck) return Promise.resolve();
-          const deckCards = cards.filter((_, i) => origins[i] === id);
-          return updateDeck(id, nameFor(deck), deckCards, token);
-        })
-      );
-      setStatus("All changes saved");
-    } catch (e) {
-      ids.forEach((id) => dirty.current.add(id));
-      setStatus(e instanceof Error ? `Save failed: ${e.message}` : "Save failed");
-    }
-  }
-
-  function schedule(ids: string[]) {
-    ids.forEach((id) => dirty.current.add(id));
-    setStatus("Saving…");
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(flush, SAVE_DELAY_MS);
-  }
-
   useEffect(() => {
     refresh();
-    return () => {
-      if (timer.current) {
-        window.clearTimeout(timer.current);
-        flush();
-      }
-    };
   }, []);
 
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
   function handleChange(next: Flashcard[]) {
-    if (next.length !== cards.length) {
-      setCards(next);
+    setDraft((d) => {
+      let origins = d.origins;
+      if (next.length === d.cards.length - 1) {
+        let removed = next.findIndex((c, i) => c !== d.cards[i]);
+        if (removed === -1) removed = next.length;
+        origins = d.origins.filter((_, i) => i !== removed);
+      }
+      return { ...d, cards: next, origins };
+    });
+  }
+
+  function startEdit() {
+    setDraft(saved);
+    setError(null);
+    setEditing(true);
+  }
+
+  function stopEdit() {
+    setDraft(saved);
+    setError(null);
+    setEditing(false);
+  }
+
+  function cancelEdit() {
+    if (dirty) setPendingDiscard("cancel");
+    else stopEdit();
+  }
+
+  function goBack() {
+    if (dirty) setPendingDiscard("exit");
+    else onExit();
+  }
+
+  function validate(): string | null {
+    if (draft.cards.some((c) => !c.french.trim() || !c.english.trim())) {
+      return "Every card needs both a French word and a meaning.";
+    }
+    for (const deck of decks) {
+      const seen = new Set<string>();
+      for (let i = 0; i < draft.cards.length; i++) {
+        if (draft.origins[i] !== deck.id) continue;
+        const card = draft.cards[i];
+        const key = cardKey(card);
+        if (seen.has(key)) {
+          return `"${card.french.trim()} → ${card.english.trim()}" is in the deck twice. Change or delete one before saving.`;
+        }
+        seen.add(key);
+      }
+    }
+    return null;
+  }
+
+  async function saveChanges() {
+    const problem = validate();
+    if (problem) {
+      setError(problem);
       return;
     }
-    const changed = new Set<string>();
-    next.forEach((c, i) => {
-      if (c !== cards[i]) changed.add(origins[i]);
-    });
-    setCards(next);
-    if (changed.size > 0) schedule([...changed]);
+    setSaving(true);
+    setError(null);
+    try {
+      const token = await getToken();
+      const typedName = draft.deckName.trim();
+      const updated = await Promise.all(
+        decks.map((deck) => {
+          const after = draft.cards.filter((_, i) => draft.origins[i] === deck.id);
+          const before = saved.cards.filter((_, i) => saved.origins[i] === deck.id);
+          const name = decks.length === 1 && typedName ? typedName : deck.name;
+          if (name === deck.name && JSON.stringify(after) === JSON.stringify(before)) {
+            return Promise.resolve(deck);
+          }
+          return updateDeck(deck.id, name, after, token);
+        })
+      );
+      const next: Snapshot = {
+        ...draft,
+        deckName: decks.length === 1 && typedName ? typedName : saved.deckName,
+      };
+      setDecks(updated);
+      setSaved(next);
+      setDraft(next);
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function rename(name: string) {
-    setDeckName(name);
-    if (decks.length === 1) schedule([decks[0].id]);
-  }
-
-  async function deleteSaved(_card: Flashcard, index: number) {
-    const { decks, cards, origins } = latest.current;
-    const id = origins[index];
-    const deck = decks.find((d) => d.id === id);
-    if (!deck) return;
-    const remaining = cards.filter((_, i) => i !== index && origins[i] === id);
-    const token = await getToken();
-    await updateDeck(id, nameFor(deck), remaining, token);
-    setOrigins((o) => o.filter((_, i) => i !== index));
-  }
+  const toolbarExtra = editing ? (
+    <>
+      <button className="edit-save" onClick={saveChanges} disabled={saving || !dirty}>
+        {saving ? "Saving…" : "Save changes"}
+      </button>
+      <button className="edit-cancel" onClick={cancelEdit} disabled={saving}>
+        Cancel
+      </button>
+    </>
+  ) : (
+    <button className="edit-btn" onClick={startEdit}>
+      ✎ Edit
+    </button>
+  );
 
   return (
     <section>
-      <button className="back" onClick={onExit}>
+      <button className="back" onClick={goBack}>
         ← Back
       </button>
       {error && <p className="error">{error}</p>}
       {loading ? (
         <p className="muted">Loading…</p>
-      ) : cards.length === 0 ? (
+      ) : saved.cards.length === 0 && !editing ? (
         <p className="mode-intro">
           No saved cards yet. Build a deck from your notes or the dictionary, then hit
           <strong> Save</strong> to keep your cards here.
         </p>
       ) : (
-        <CardList
-          cards={cards}
-          onChange={handleChange}
-          deckName={deckName}
-          setDeckName={rename}
-          onRemove={deleteSaved}
-          autosaveStatus={status}
-        />
+        <>
+          {editing && (
+            <p className="edit-banner">
+              ✎ Editing — nothing is saved until you click <strong>Save changes</strong>.
+            </p>
+          )}
+          <CardList
+            cards={view.cards}
+            onChange={handleChange}
+            deckName={view.deckName}
+            setDeckName={(name) => setDraft((d) => ({ ...d, deckName: name }))}
+            readOnly={!editing}
+            hideSave
+            removeWarning="It'll be permanently removed from your saved cards when you click Save changes."
+            toolbarExtra={toolbarExtra}
+          />
+        </>
+      )}
+      {pendingDiscard && (
+        <ConfirmDialog
+          title="Discard your changes?"
+          confirmLabel="Discard"
+          cancelLabel="Keep editing"
+          onCancel={() => setPendingDiscard(null)}
+          onConfirm={() => {
+            const leaving = pendingDiscard === "exit";
+            setPendingDiscard(null);
+            stopEdit();
+            if (leaving) onExit();
+          }}
+        >
+          <p>Everything you changed since you clicked Edit will be lost.</p>
+        </ConfirmDialog>
       )}
     </section>
   );

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useAuth } from "./auth-context";
 import { useConfig } from "./config-context";
 import { StudyMode } from "./StudyMode";
 import { QuizMode } from "./QuizMode";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { exportDeck, enrichCards, appendToDeck, type Flashcard } from "./api";
 
 interface Props {
@@ -10,10 +11,11 @@ interface Props {
   onChange: (cards: Flashcard[]) => void;
   deckName: string;
   setDeckName: (name: string) => void;
-  deckId?: string;
   onSaved?: (id: string) => void;
-  onRemove?: (card: Flashcard, index: number) => Promise<void>;
-  autosaveStatus?: string;
+  readOnly?: boolean;
+  hideSave?: boolean;
+  removeWarning?: string;
+  toolbarExtra?: ReactNode;
 }
 
 function without(set: Set<number>, i: number): Set<number> {
@@ -25,14 +27,22 @@ function without(set: Set<number>, i: number): Set<number> {
   return next;
 }
 
+function dropIndex(set: Set<number>, i: number): Set<number> {
+  const next = new Set(set);
+  next.delete(i);
+  return next;
+}
+
 export function CardList({
   cards,
   onChange,
   deckName,
   setDeckName,
   onSaved,
-  onRemove,
-  autosaveStatus,
+  readOnly = false,
+  hideSave = false,
+  removeWarning,
+  toolbarExtra,
 }: Props) {
   const { getToken, isAuthenticated } = useAuth();
   const { storageEnabled, authEnabled } = useConfig();
@@ -45,65 +55,27 @@ export function CardList({
   const [savingRow, setSavingRow] = useState<number | null>(null);
   const [savedRows, setSavedRows] = useState<Set<number>>(new Set());
   const [dupRows, setDupRows] = useState<Set<number>>(new Set());
-  const [removingRow, setRemovingRow] = useState<number | null>(null);
   const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const autosaving = autosaveStatus !== undefined;
-  const canSave = storageEnabled && authEnabled && isAuthenticated && !autosaving;
+  const canSave = storageEnabled && authEnabled && isAuthenticated && !hideSave && !readOnly;
 
   function update(i: number, patch: Partial<Flashcard>) {
     onChange(cards.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
-    setSavedRows((prev) => {
-      const next = new Set(prev);
-      next.delete(i);
-      return next;
-    });
-    setDupRows((prev) => {
-      const next = new Set(prev);
-      next.delete(i);
-      return next;
-    });
+    setSavedRows((prev) => dropIndex(prev, i));
+    setDupRows((prev) => dropIndex(prev, i));
   }
 
-  useEffect(() => {
-    if (confirmIndex === null) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setConfirmIndex(null);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [confirmIndex]);
-
-  function askRemove(i: number) {
-    if (onRemove) setConfirmIndex(i);
-    else remove(i);
-  }
-
-  function confirmRemove() {
-    if (confirmIndex === null) return;
-    const i = confirmIndex;
-    setConfirmIndex(null);
-    remove(i);
-  }
-
-  async function remove(i: number) {
-    setError(null);
-    if (onRemove) {
-      setRemovingRow(i);
-      try {
-        await onRemove(cards[i], i);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Delete failed");
-        return;
-      } finally {
-        setRemovingRow(null);
-      }
-    }
+  function remove(i: number) {
     onChange(cards.filter((_, idx) => idx !== i));
     setSavedRows((prev) => without(prev, i));
     setDupRows((prev) => without(prev, i));
+  }
+
+  function askRemove(i: number) {
+    if (removeWarning) setConfirmIndex(i);
+    else remove(i);
   }
 
   async function enhance() {
@@ -158,11 +130,7 @@ export function CardList({
         setDupRows((prev) => new Set(prev).add(i));
       } else {
         setSavedRows((prev) => new Set(prev).add(i));
-        setDupRows((prev) => {
-          const next = new Set(prev);
-          next.delete(i);
-          return next;
-        });
+        setDupRows((prev) => dropIndex(prev, i));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
@@ -181,6 +149,8 @@ export function CardList({
     }
   }
 
+  const confirmCard = confirmIndex !== null ? cards[confirmIndex] : undefined;
+
   return (
     <>
       <section className="results">
@@ -188,16 +158,21 @@ export function CardList({
           <input
             className="deck-name"
             value={deckName}
+            readOnly={readOnly}
             onChange={(e) => setDeckName(e.target.value)}
           />
           <span className="count">{cards.length} cards</span>
-          <label className="bulk">
-            <input type="checkbox" checked={bulk} onChange={(e) => setBulk(e.target.checked)} />
-            <span className="muted">Fast</span>
-          </label>
-          <button className="enhance" onClick={enhance} disabled={enhancing}>
-            {enhancing ? "Enhancing…" : "✨ Enhance with AI"}
-          </button>
+          {!readOnly && (
+            <>
+              <label className="bulk">
+                <input type="checkbox" checked={bulk} onChange={(e) => setBulk(e.target.checked)} />
+                <span className="muted">Fast</span>
+              </label>
+              <button className="enhance" onClick={enhance} disabled={enhancing}>
+                {enhancing ? "Enhancing…" : "✨ Enhance with AI"}
+              </button>
+            </>
+          )}
           <button className="study-btn" onClick={() => setStudying(true)}>
             ▶ Study
           </button>
@@ -212,19 +187,13 @@ export function CardList({
           <button className="export" onClick={handleExport}>
             Export .apkg
           </button>
-          {autosaving && (
-            <span
-              className={`autosave ${autosaveStatus.startsWith("Save failed") ? "failed" : ""}`}
-            >
-              {autosaveStatus}
-            </span>
-          )}
+          {toolbarExtra}
         </div>
 
         {error && <p className="error">{error}</p>}
         {notice && <p className="notice">⚠ {notice}</p>}
 
-        <div className="card-list">
+        <div className={`card-list ${readOnly ? "readonly" : ""}`}>
           {cards.map((card, i) => (
             <div
               className={`card ${canSave ? "can-save" : ""} ${dupRows.has(i) ? "dup" : ""}`}
@@ -233,18 +202,21 @@ export function CardList({
               <input
                 className="fr"
                 value={card.french}
+                readOnly={readOnly}
                 onChange={(e) => update(i, { french: e.target.value })}
               />
               <span className="arrow">→</span>
               <input
                 className="en"
                 value={card.english}
+                readOnly={readOnly}
                 onChange={(e) => update(i, { english: e.target.value })}
               />
               <input
                 className="ex"
-                placeholder="example sentence (fr)"
+                placeholder={readOnly ? "" : "example sentence (fr)"}
                 value={card.example_fr ?? ""}
+                readOnly={readOnly}
                 onChange={(e) => update(i, { example_fr: e.target.value })}
               />
               {canSave && (
@@ -263,46 +235,36 @@ export function CardList({
                   {savingRow === i ? "…" : dupRows.has(i) ? "⚠" : savedRows.has(i) ? "✓" : "💾"}
                 </button>
               )}
-              <button
-                className="remove"
-                title={onRemove ? "Delete from your saved cards" : "Remove"}
-                onClick={() => askRemove(i)}
-                disabled={removingRow === i}
-              >
-                {removingRow === i ? "…" : "×"}
-              </button>
+              {!readOnly && (
+                <button
+                  className="remove"
+                  title={removeWarning ? "Delete card" : "Remove"}
+                  onClick={() => askRemove(i)}
+                >
+                  ×
+                </button>
+              )}
             </div>
           ))}
         </div>
       </section>
-      {confirmIndex !== null && cards[confirmIndex] && (
-        <div className="confirm-backdrop" onClick={() => setConfirmIndex(null)}>
-          <div
-            className="confirm"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="confirm-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="confirm-title">Delete this card?</h3>
-            <div className="confirm-card">
-              <span className="confirm-fr">{cards[confirmIndex].french}</span>
-              <span className="arrow">→</span>
-              <span className="confirm-en">{cards[confirmIndex].english}</span>
-            </div>
-            <p>
-              This permanently removes it from your saved cards. You can't undo this.
-            </p>
-            <div className="confirm-actions">
-              <button className="confirm-cancel" onClick={() => setConfirmIndex(null)} autoFocus>
-                Cancel
-              </button>
-              <button className="confirm-delete" onClick={confirmRemove}>
-                Delete card
-              </button>
-            </div>
+      {confirmIndex !== null && confirmCard && (
+        <ConfirmDialog
+          title="Delete this card?"
+          confirmLabel="Delete card"
+          onCancel={() => setConfirmIndex(null)}
+          onConfirm={() => {
+            setConfirmIndex(null);
+            remove(confirmIndex);
+          }}
+        >
+          <div className="confirm-card">
+            <span className="confirm-fr">{confirmCard.french}</span>
+            <span className="arrow">→</span>
+            <span className="confirm-en">{confirmCard.english}</span>
           </div>
-        </div>
+          <p>{removeWarning}</p>
+        </ConfirmDialog>
       )}
       {studying && <StudyMode cards={cards} onClose={() => setStudying(false)} />}
       {quizzing && <QuizMode cards={cards} onClose={() => setQuizzing(false)} />}

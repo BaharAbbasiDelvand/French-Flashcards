@@ -794,14 +794,62 @@ button:disabled {
   filter: brightness(1.08);
 }
 
-.autosave {
-  color: var(--muted);
-  font-size: 0.85rem;
-  align-self: center;
+.edit-btn {
+  background: transparent;
+  color: var(--ink);
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
 }
 
-.autosave.failed {
-  color: var(--red);
+.edit-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.edit-save {
+  background: var(--blue);
+  color: #fff;
+  padding: 0.6rem 1.1rem;
+}
+
+.edit-save:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.edit-cancel {
+  background: transparent;
+  color: var(--muted);
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+}
+
+.edit-cancel:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.edit-banner {
+  margin: 1.5rem 0 0;
+  padding: 0.7rem 1rem;
+  border-radius: 10px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 0.9rem;
+}
+
+.card-list.readonly input,
+.toolbar .deck-name:read-only {
+  cursor: default;
+}
+
+.card-list.readonly input:focus,
+.toolbar .deck-name:read-only:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.confirm h3 + p {
+  margin-top: 0;
 }
 
 .card .save-row.dup {
