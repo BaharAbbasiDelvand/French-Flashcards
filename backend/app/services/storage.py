@@ -74,10 +74,12 @@ def append_cards(user_id: str, name: str, cards: list[Flashcard]) -> dict:
 
     additions: list[dict] = []
     duplicates: list[dict] = []
-    for c in _cards_payload(cards):
+    duplicate_indexes: list[int] = []
+    for i, c in enumerate(_cards_payload(cards)):
         key = _card_key(c)
         if key in seen:
             duplicates.append({"french": c.get("french") or "", "english": c.get("english") or ""})
+            duplicate_indexes.append(i)
             continue
         seen.add(key)
         additions.append(c)
@@ -117,7 +119,28 @@ def append_cards(user_id: str, name: str, cards: list[Flashcard]) -> dict:
         "added": len(additions),
         "skipped": len(duplicates),
         "duplicates": duplicates,
+        "duplicate_indexes": duplicate_indexes,
     }
+
+
+def remove_card(user_id: str, french: str, english: str) -> int:
+    key = (french.strip(), english.strip())
+    res = _db().table("decks").select("id,cards").eq("user_id", user_id).execute()
+    removed = 0
+    for row in res.data or []:
+        cards = row.get("cards") or []
+        kept = [c for c in cards if _card_key(c) != key]
+        if len(kept) != len(cards):
+            removed += len(cards) - len(kept)
+            (
+                _db()
+                .table("decks")
+                .update({"cards": kept, "updated_at": _now()})
+                .eq("user_id", user_id)
+                .eq("id", row["id"])
+                .execute()
+            )
+    return removed
 
 
 def get_deck(user_id: str, deck_id: str) -> dict | None:

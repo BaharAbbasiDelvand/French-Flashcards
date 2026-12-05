@@ -12,9 +12,28 @@ interface Props {
   setDeckName: (name: string) => void;
   deckId?: string;
   onSaved?: (id: string) => void;
+  onRemove?: (card: Flashcard, index: number) => Promise<void>;
+  autosaveStatus?: string;
 }
 
-export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Props) {
+function without(set: Set<number>, i: number): Set<number> {
+  const next = new Set<number>();
+  set.forEach((n) => {
+    if (n < i) next.add(n);
+    else if (n > i) next.add(n - 1);
+  });
+  return next;
+}
+
+export function CardList({
+  cards,
+  onChange,
+  deckName,
+  setDeckName,
+  onSaved,
+  onRemove,
+  autosaveStatus,
+}: Props) {
   const { getToken, isAuthenticated } = useAuth();
   const { storageEnabled, authEnabled } = useConfig();
   const [bulk, setBulk] = useState(false);
@@ -25,17 +44,44 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
   const [justSaved, setJustSaved] = useState(false);
   const [savingRow, setSavingRow] = useState<number | null>(null);
   const [savedRows, setSavedRows] = useState<Set<number>>(new Set());
+  const [dupRows, setDupRows] = useState<Set<number>>(new Set());
+  const [removingRow, setRemovingRow] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const canSave = storageEnabled && authEnabled && isAuthenticated;
+  const autosaving = autosaveStatus !== undefined;
+  const canSave = storageEnabled && authEnabled && isAuthenticated && !autosaving;
 
   function update(i: number, patch: Partial<Flashcard>) {
     onChange(cards.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
+    setSavedRows((prev) => {
+      const next = new Set(prev);
+      next.delete(i);
+      return next;
+    });
+    setDupRows((prev) => {
+      const next = new Set(prev);
+      next.delete(i);
+      return next;
+    });
   }
 
-  function remove(i: number) {
+  async function remove(i: number) {
+    setError(null);
+    if (onRemove) {
+      setRemovingRow(i);
+      try {
+        await onRemove(cards[i], i);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Delete failed");
+        return;
+      } finally {
+        setRemovingRow(null);
+      }
+    }
     onChange(cards.filter((_, idx) => idx !== i));
+    setSavedRows((prev) => without(prev, i));
+    setDupRows((prev) => without(prev, i));
   }
 
   async function enhance() {
@@ -59,7 +105,9 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
       const token = await getToken();
       const result = await appendToDeck(deckName, cards, token);
       onSaved?.(result.deck.id);
-      setSavedRows(new Set(cards.map((_, i) => i)));
+      const dups = new Set(result.duplicate_indexes);
+      setDupRows(dups);
+      setSavedRows(new Set(cards.map((_, i) => i).filter((i) => !dups.has(i))));
       setJustSaved(true);
       setTimeout(() => setJustSaved(false), 2000);
       if (result.skipped > 0) {
@@ -85,8 +133,14 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
       onSaved?.(result.deck.id);
       if (result.skipped > 0) {
         setNotice(`"${card.french} → ${card.english}" is already in "${deckName}" — not saved again.`);
+        setDupRows((prev) => new Set(prev).add(i));
       } else {
         setSavedRows((prev) => new Set(prev).add(i));
+        setDupRows((prev) => {
+          const next = new Set(prev);
+          next.delete(i);
+          return next;
+        });
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
@@ -136,6 +190,13 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
           <button className="export" onClick={handleExport}>
             Export .apkg
           </button>
+          {autosaving && (
+            <span
+              className={`autosave ${autosaveStatus.startsWith("Save failed") ? "failed" : ""}`}
+            >
+              {autosaveStatus}
+            </span>
+          )}
         </div>
 
         {error && <p className="error">{error}</p>}
@@ -143,7 +204,10 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
 
         <div className="card-list">
           {cards.map((card, i) => (
-            <div className={`card ${canSave ? "can-save" : ""}`} key={i}>
+            <div
+              className={`card ${canSave ? "can-save" : ""} ${dupRows.has(i) ? "dup" : ""}`}
+              key={i}
+            >
               <input
                 className="fr"
                 value={card.french}
@@ -163,16 +227,27 @@ export function CardList({ cards, onChange, deckName, setDeckName, onSaved }: Pr
               />
               {canSave && (
                 <button
-                  className={`save-row ${savedRows.has(i) ? "saved" : ""}`}
-                  title={savedRows.has(i) ? "Saved" : "Save this card"}
+                  className={`save-row ${savedRows.has(i) ? "saved" : ""} ${dupRows.has(i) ? "dup" : ""}`}
+                  title={
+                    dupRows.has(i)
+                      ? "Already saved — not added again"
+                      : savedRows.has(i)
+                        ? "Saved"
+                        : "Save this card"
+                  }
                   onClick={() => saveOne(i)}
                   disabled={savingRow === i}
                 >
-                  {savingRow === i ? "…" : savedRows.has(i) ? "✓" : "💾"}
+                  {savingRow === i ? "…" : dupRows.has(i) ? "⚠" : savedRows.has(i) ? "✓" : "💾"}
                 </button>
               )}
-              <button className="remove" title="Remove" onClick={() => remove(i)}>
-                ×
+              <button
+                className="remove"
+                title={onRemove ? "Delete from your saved cards" : "Remove"}
+                onClick={() => remove(i)}
+                disabled={removingRow === i}
+              >
+                {removingRow === i ? "…" : "×"}
               </button>
             </div>
           ))}

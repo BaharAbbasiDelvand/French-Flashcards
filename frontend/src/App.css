@@ -708,6 +708,24 @@ button:disabled {
   color: var(--green);
 }
 
+.autosave {
+  color: var(--muted);
+  font-size: 0.85rem;
+  align-self: center;
+}
+
+.autosave.failed {
+  color: var(--red);
+}
+
+.card .save-row.dup {
+  color: #f0b429;
+}
+
+.card.dup {
+  border-color: rgba(240, 180, 41, 0.55);
+}
+
 @media (max-width: 620px) {
   header h1 {
     font-size: 2.1rem;

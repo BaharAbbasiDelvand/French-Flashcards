@@ -38,6 +38,7 @@ export interface AppendResult {
   added: number;
   skipped: number;
   duplicates: { french: string; english: string }[];
+  duplicate_indexes: number[];
 }
 
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
@@ -159,6 +160,21 @@ export async function appendToDeck(
   });
   if (!res.ok) throw new Error((await res.text()) || "Save failed");
   return res.json();
+}
+
+export async function removeSavedCard(
+  french: string,
+  english: string,
+  token?: string
+): Promise<number> {
+  const res = await fetch(`${BASE}/api/decks/remove-card`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader(token) },
+    body: JSON.stringify({ french, english }),
+  });
+  if (!res.ok) throw new Error((await res.text()) || "Delete failed");
+  const data = await res.json();
+  return data.removed;
 }
 
 export async function deleteDeck(id: string, token?: string): Promise<void> {

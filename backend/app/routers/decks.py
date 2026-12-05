@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 
-from app.models import AppendResult, Deck, DeckSummary, DeckWrite
+from app.models import AppendResult, CardKey, Deck, DeckSummary, DeckWrite
 from app.services import storage
 from app.auth import require_user_id
 
@@ -40,6 +40,13 @@ async def append(req: DeckWrite, uid: str = Depends(require_user_id)):
     if not req.cards:
         raise HTTPException(400, "No cards to save.")
     return await run_in_threadpool(storage.append_cards, uid, req.name, req.cards)
+
+
+@router.post("/remove-card")
+async def remove_card(req: CardKey, uid: str = Depends(require_user_id)):
+    _guard()
+    removed = await run_in_threadpool(storage.remove_card, uid, req.french, req.english)
+    return {"removed": removed}
 
 
 @router.put("/{deck_id}", response_model=Deck)
