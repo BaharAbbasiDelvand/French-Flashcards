@@ -123,26 +123,6 @@ def append_cards(user_id: str, name: str, cards: list[Flashcard]) -> dict:
     }
 
 
-def remove_card(user_id: str, french: str, english: str) -> int:
-    key = (french.strip(), english.strip())
-    res = _db().table("decks").select("id,cards").eq("user_id", user_id).execute()
-    removed = 0
-    for row in res.data or []:
-        cards = row.get("cards") or []
-        kept = [c for c in cards if _card_key(c) != key]
-        if len(kept) != len(cards):
-            removed += len(cards) - len(kept)
-            (
-                _db()
-                .table("decks")
-                .update({"cards": kept, "updated_at": _now()})
-                .eq("user_id", user_id)
-                .eq("id", row["id"])
-                .execute()
-            )
-    return removed
-
-
 def get_deck(user_id: str, deck_id: str) -> dict | None:
     res = (
         _db()

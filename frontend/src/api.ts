@@ -162,21 +162,6 @@ export async function appendToDeck(
   return res.json();
 }
 
-export async function removeSavedCard(
-  french: string,
-  english: string,
-  token?: string
-): Promise<number> {
-  const res = await fetch(`${BASE}/api/decks/remove-card`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeader(token) },
-    body: JSON.stringify({ french, english }),
-  });
-  if (!res.ok) throw new Error((await res.text()) || "Delete failed");
-  const data = await res.json();
-  return data.removed;
-}
-
 export async function deleteDeck(id: string, token?: string): Promise<void> {
   const res = await fetch(`${BASE}/api/decks/${id}`, {
     method: "DELETE",

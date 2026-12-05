@@ -58,8 +58,3 @@ class AppendResult(BaseModel):
     skipped: int
     duplicates: list[DuplicateInfo]
     duplicate_indexes: list[int]
-
-
-class CardKey(BaseModel):
-    french: str
-    english: str
