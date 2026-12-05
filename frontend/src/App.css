@@ -830,11 +830,67 @@ button:disabled {
 
 .edit-banner {
   margin: 1.5rem 0 0;
-  padding: 0.7rem 1rem;
+  padding: 0.6rem 0.75rem 0.6rem 1rem;
   border-radius: 10px;
   background: var(--blue-soft);
   color: var(--blue);
   font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.restore-all {
+  flex-shrink: 0;
+  background: transparent;
+  color: var(--blue);
+  border: 1px solid var(--blue);
+  padding: 0.4rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.restore-all:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.card.edited {
+  border-left: 3px solid var(--blue);
+}
+
+.card input.changed,
+.toolbar .deck-name.changed {
+  background: var(--blue-soft);
+}
+
+.card.deleted {
+  opacity: 0.5;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.card.deleted input {
+  text-decoration: line-through;
+}
+
+.card .restore-row {
+  background: transparent;
+  color: var(--blue);
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 0.35rem;
+}
+
+.card .restore-row:hover {
+  filter: brightness(1.2);
+}
+
+.card .deleted-tag {
+  color: var(--red);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .card-list.readonly input,

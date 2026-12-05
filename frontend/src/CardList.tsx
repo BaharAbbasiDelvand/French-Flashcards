@@ -3,7 +3,6 @@ import { useAuth } from "./auth-context";
 import { useConfig } from "./config-context";
 import { StudyMode } from "./StudyMode";
 import { QuizMode } from "./QuizMode";
-import { ConfirmDialog } from "./ConfirmDialog";
 import { exportDeck, enrichCards, appendToDeck, type Flashcard } from "./api";
 
 interface Props {
@@ -14,8 +13,39 @@ interface Props {
   onSaved?: (id: string) => void;
   readOnly?: boolean;
   hideSave?: boolean;
-  removeWarning?: string;
   toolbarExtra?: ReactNode;
+  originals?: Flashcard[];
+  deleted?: boolean[];
+  onMarkDeleted?: (i: number) => void;
+  onRestore?: (i: number) => void;
+  deckNameChanged?: boolean;
+}
+
+type Field = Exclude<keyof Flashcard, "tags">;
+
+const FIELDS: Field[] = [
+  "french",
+  "english",
+  "example_fr",
+  "example_en",
+  "part_of_speech",
+  "gender",
+  "notes",
+];
+
+function norm(value: string | null | undefined): string {
+  return value ?? "";
+}
+
+function fieldChanged(a: Flashcard, b: Flashcard, field: Field): boolean {
+  return norm(a[field]) !== norm(b[field]);
+}
+
+export function sameCard(a: Flashcard, b: Flashcard): boolean {
+  return (
+    FIELDS.every((f) => !fieldChanged(a, b, f)) &&
+    (a.tags ?? []).join("\u0000") === (b.tags ?? []).join("\u0000")
+  );
 }
 
 function without(set: Set<number>, i: number): Set<number> {
@@ -41,8 +71,12 @@ export function CardList({
   onSaved,
   readOnly = false,
   hideSave = false,
-  removeWarning,
   toolbarExtra,
+  originals,
+  deleted,
+  onMarkDeleted,
+  onRestore,
+  deckNameChanged = false,
 }: Props) {
   const { getToken, isAuthenticated } = useAuth();
   const { storageEnabled, authEnabled } = useConfig();
@@ -55,11 +89,14 @@ export function CardList({
   const [savingRow, setSavingRow] = useState<number | null>(null);
   const [savedRows, setSavedRows] = useState<Set<number>>(new Set());
   const [dupRows, setDupRows] = useState<Set<number>>(new Set());
-  const [confirmIndex, setConfirmIndex] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const canSave = storageEnabled && authEnabled && isAuthenticated && !hideSave && !readOnly;
+  const tracked = originals !== undefined;
+  const isDeleted = (i: number) => deleted?.[i] ?? false;
+  const liveIndexes = cards.map((_, i) => i).filter((i) => !isDeleted(i));
+  const liveCards = liveIndexes.map((i) => cards[i]);
 
   function update(i: number, patch: Partial<Flashcard>) {
     onChange(cards.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
@@ -68,14 +105,13 @@ export function CardList({
   }
 
   function remove(i: number) {
+    if (onMarkDeleted) {
+      onMarkDeleted(i);
+      return;
+    }
     onChange(cards.filter((_, idx) => idx !== i));
     setSavedRows((prev) => without(prev, i));
     setDupRows((prev) => without(prev, i));
-  }
-
-  function askRemove(i: number) {
-    if (removeWarning) setConfirmIndex(i);
-    else remove(i);
   }
 
   async function enhance() {
@@ -83,7 +119,12 @@ export function CardList({
     setError(null);
     try {
       const token = await getToken();
-      onChange(await enrichCards(cards, bulk, token));
+      const enriched = await enrichCards(liveCards, bulk, token);
+      const next = [...cards];
+      liveIndexes.forEach((i, k) => {
+        if (enriched[k]) next[i] = enriched[k];
+      });
+      onChange(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Enrichment failed");
     } finally {
@@ -143,25 +184,23 @@ export function CardList({
     setError(null);
     try {
       const token = await getToken();
-      await exportDeck(deckName, cards, token);
+      await exportDeck(deckName, liveCards, token);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Export failed");
     }
   }
-
-  const confirmCard = confirmIndex !== null ? cards[confirmIndex] : undefined;
 
   return (
     <>
       <section className="results">
         <div className="toolbar">
           <input
-            className="deck-name"
+            className={`deck-name ${deckNameChanged ? "changed" : ""}`}
             value={deckName}
             readOnly={readOnly}
             onChange={(e) => setDeckName(e.target.value)}
           />
-          <span className="count">{cards.length} cards</span>
+          <span className="count">{liveCards.length} cards</span>
           {!readOnly && (
             <>
               <label className="bulk">
@@ -194,80 +233,92 @@ export function CardList({
         {notice && <p className="notice">⚠ {notice}</p>}
 
         <div className={`card-list ${readOnly ? "readonly" : ""}`}>
-          {cards.map((card, i) => (
-            <div
-              className={`card ${canSave ? "can-save" : ""} ${dupRows.has(i) ? "dup" : ""}`}
-              key={i}
-            >
-              <input
-                className="fr"
-                value={card.french}
-                readOnly={readOnly}
-                onChange={(e) => update(i, { french: e.target.value })}
-              />
-              <span className="arrow">→</span>
-              <input
-                className="en"
-                value={card.english}
-                readOnly={readOnly}
-                onChange={(e) => update(i, { english: e.target.value })}
-              />
-              <input
-                className="ex"
-                placeholder={readOnly ? "" : "example sentence (fr)"}
-                value={card.example_fr ?? ""}
-                readOnly={readOnly}
-                onChange={(e) => update(i, { example_fr: e.target.value })}
-              />
-              {canSave && (
-                <button
-                  className={`save-row ${savedRows.has(i) ? "saved" : ""} ${dupRows.has(i) ? "dup" : ""}`}
-                  title={
-                    dupRows.has(i)
-                      ? "Already saved — not added again"
-                      : savedRows.has(i)
-                        ? "Saved"
-                        : "Save this card"
-                  }
-                  onClick={() => saveOne(i)}
-                  disabled={savingRow === i}
-                >
-                  {savingRow === i ? "…" : dupRows.has(i) ? "⚠" : savedRows.has(i) ? "✓" : "💾"}
-                </button>
-              )}
-              {!readOnly && (
-                <button
-                  className="remove"
-                  title={removeWarning ? "Delete card" : "Remove"}
-                  onClick={() => askRemove(i)}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
+          {cards.map((card, i) => {
+            const original = originals?.[i];
+            const gone = isDeleted(i);
+            const changed = (field: Field) =>
+              !gone && original !== undefined && fieldChanged(card, original, field);
+            const edited = !gone && original !== undefined && !sameCard(card, original);
+            const rowClass = [
+              "card",
+              canSave || (tracked && !readOnly) ? "can-save" : "",
+              dupRows.has(i) ? "dup" : "",
+              edited ? "edited" : "",
+              gone ? "deleted" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+
+            return (
+              <div className={rowClass} key={i}>
+                <input
+                  className={`fr ${changed("french") ? "changed" : ""}`}
+                  value={card.french}
+                  readOnly={readOnly || gone}
+                  onChange={(e) => update(i, { french: e.target.value })}
+                />
+                <span className="arrow">→</span>
+                <input
+                  className={`en ${changed("english") ? "changed" : ""}`}
+                  value={card.english}
+                  readOnly={readOnly || gone}
+                  onChange={(e) => update(i, { english: e.target.value })}
+                />
+                <input
+                  className={`ex ${changed("example_fr") ? "changed" : ""}`}
+                  placeholder={readOnly || gone ? "" : "example sentence (fr)"}
+                  value={card.example_fr ?? ""}
+                  readOnly={readOnly || gone}
+                  onChange={(e) => update(i, { example_fr: e.target.value })}
+                />
+                {canSave && (
+                  <button
+                    className={`save-row ${savedRows.has(i) ? "saved" : ""} ${dupRows.has(i) ? "dup" : ""}`}
+                    title={
+                      dupRows.has(i)
+                        ? "Already saved — not added again"
+                        : savedRows.has(i)
+                          ? "Saved"
+                          : "Save this card"
+                    }
+                    onClick={() => saveOne(i)}
+                    disabled={savingRow === i}
+                  >
+                    {savingRow === i ? "…" : dupRows.has(i) ? "⚠" : savedRows.has(i) ? "✓" : "💾"}
+                  </button>
+                )}
+                {tracked && !readOnly && (
+                  edited || gone ? (
+                    <button
+                      className="restore-row"
+                      title={gone ? "Undo delete" : "Restore saved version"}
+                      onClick={() => onRestore?.(i)}
+                    >
+                      ↺
+                    </button>
+                  ) : (
+                    <span />
+                  )
+                )}
+                {!readOnly &&
+                  (gone ? (
+                    <span className="deleted-tag">deleted</span>
+                  ) : (
+                    <button
+                      className="remove"
+                      title={onMarkDeleted ? "Mark for deletion" : "Remove"}
+                      onClick={() => remove(i)}
+                    >
+                      ×
+                    </button>
+                  ))}
+              </div>
+            );
+          })}
         </div>
       </section>
-      {confirmIndex !== null && confirmCard && (
-        <ConfirmDialog
-          title="Delete this card?"
-          confirmLabel="Delete card"
-          onCancel={() => setConfirmIndex(null)}
-          onConfirm={() => {
-            setConfirmIndex(null);
-            remove(confirmIndex);
-          }}
-        >
-          <div className="confirm-card">
-            <span className="confirm-fr">{confirmCard.french}</span>
-            <span className="arrow">→</span>
-            <span className="confirm-en">{confirmCard.english}</span>
-          </div>
-          <p>{removeWarning}</p>
-        </ConfirmDialog>
-      )}
-      {studying && <StudyMode cards={cards} onClose={() => setStudying(false)} />}
-      {quizzing && <QuizMode cards={cards} onClose={() => setQuizzing(false)} />}
+      {studying && <StudyMode cards={liveCards} onClose={() => setStudying(false)} />}
+      {quizzing && <QuizMode cards={liveCards} onClose={() => setQuizzing(false)} />}
     </>
   );
 }
