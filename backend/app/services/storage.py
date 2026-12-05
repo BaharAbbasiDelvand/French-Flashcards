@@ -50,7 +50,7 @@ def list_decks(user_id: str) -> list[dict]:
 
 
 def _card_key(card: dict) -> tuple[str, str]:
-    return ((card.get("french") or "").strip().lower(), (card.get("english") or "").strip().lower())
+    return ((card.get("french") or "").strip(), (card.get("english") or "").strip())
 
 
 def get_deck_by_name(user_id: str, name: str) -> dict | None:
