@@ -20,8 +20,15 @@ export function useAuth(): AuthState {
 }
 
 export function Auth0Bridge({ children }: { children: ReactNode }) {
-  const { isLoading, isAuthenticated, user, loginWithRedirect, logout, getIdTokenClaims } =
-    useAuth0();
+  const {
+    isLoading,
+    isAuthenticated,
+    user,
+    loginWithRedirect,
+    logout,
+    getIdTokenClaims,
+    getAccessTokenSilently,
+  } = useAuth0();
 
   const value: AuthState = {
     enabled: true,
@@ -32,9 +39,15 @@ export function Auth0Bridge({ children }: { children: ReactNode }) {
     logout: () => logout({ logoutParams: { returnTo: window.location.origin } }),
     getToken: async () => {
       try {
-        const claims = await getIdTokenClaims();
+        let claims = await getIdTokenClaims();
+        const expiresSoon = !claims?.exp || claims.exp * 1000 < Date.now() + 60_000;
+        if (expiresSoon) {
+          await getAccessTokenSilently({ cacheMode: "off" });
+          claims = await getIdTokenClaims();
+        }
         return claims?.__raw;
       } catch {
+        await loginWithRedirect();
         return undefined;
       }
     },
